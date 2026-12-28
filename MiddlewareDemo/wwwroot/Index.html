@@ -1,0 +1,233 @@
+﻿<!DOCTYPE html>
+
+<html>
+
+<head>
+    <title>JWT Learning Demo</title>
+    <style>
+
+        /* Style for full page body. */
+        body {
+            /* Use Arial font on the page. */
+            font-family: Arial;
+            /* Page width will not go more than 700px. */
+            max-width: 700px;
+            /* 40px space from top and bottom, auto means center from left and right. */
+            margin: 40px auto;
+            /* 0 space from top and bottom, 16px space from left and right. */
+            padding: 0 16px;
+        }
+
+        /* Style for input boxes and buttons. */
+        input, button {
+            /* Space inside input box and button. */
+            padding: 8px;
+            /* Space outside input box and button. */
+            margin: 4px 0;
+        }
+
+        /* Style only for buttons. */
+        button {
+            /* Mouse pointer will change to hand on button. */
+            cursor: pointer;
+        }
+
+        /* Style for output box. */
+        /* pre tag keeps line breaks and spaces as they are. */
+        pre {
+            /* Black background color. */
+            background: #111;
+            /* Green text color. */
+            color: #0f0;
+            /* Space inside output box. */
+            padding: 12px;
+            /* If text is very long, horizontal scroll will come. */
+            overflow-x: auto;
+            /* Long lines will wrap to next line. */
+            white-space: pre-wrap;
+            /* Very long token will break and come to next line. */
+            word-break: break-all;
+        }
+    </style>
+
+</head>
+<body>
+
+    <h2>JWT + Middleware Learning Demo</h2>
+
+    <!-- Username input box. -->
+    <!-- id is used to read value from JavaScript. -->
+    <!-- value admin is already filled for easy testing. -->
+    <input id="username" value="admin" placeholder="Username" /><br />
+
+    <!-- Password input box. -->
+    <!-- type password means typed text will show as dots. -->
+    <!-- value 1234 is already filled for easy testing. -->
+    <input id="password" type="password" value="1234" placeholder="Password" /><br />
+
+    <!-- Login button. -->
+    <!-- onclick means when button is clicked, login() function will run. -->
+    <button onclick="login()">1. Login</button>
+
+    <!-- Logout button. -->
+    <!-- When clicked, logout() function will run and token will be removed. -->
+    <button onclick="logout()">Logout (clear token)</button>
+
+    <!-- Small heading for secret endpoint testing. -->
+    <h3>Test /secret</h3>
+
+    <!-- This button calls /secret with saved token. -->
+    <!-- true means send token with request. -->
+    <!-- Expected result: 200 success. -->
+    <button onclick="callSecret(true)">2. Call with token</button>
+
+    <!-- This button calls /secret without token. -->
+    <!-- false means do not send token. -->
+    <!-- Expected result: 401 unauthorized. -->
+    <button onclick="callSecret(false)">Call without token</button>
+
+    <!-- This button calls /secret with changed token. -->
+    <!-- First true means send token, second true means change token. -->
+    <!-- Expected result: 401 unauthorized because signature will fail. -->
+    <button onclick="callSecret(true, true)">Call with tampered token</button>
+
+    <!-- Small heading for output area. -->
+    <h3>Output</h3>
+
+    <!-- Output box where all results will be shown. -->
+    <!-- id output is used to write messages from JavaScript. -->
+    <pre id="output">Ready...</pre>
+
+    <!-- JavaScript code starts here. -->
+    <script>
+
+                // Get the output box from the page.
+                // We will show all results in this box.
+                const output = document.getElementById('output');
+
+                // This is a small helper function.
+                // It shows any message in the output box.
+                const show = (msg) => output.textContent = msg;
+
+                // This function runs when user clicks the Login button.
+                // async means this function will wait for server response.
+                async function login() {
+
+                    // Send a POST request to /login endpoint.
+                    // fetch is used to call API from JavaScript.
+                    // await means wait until server gives response.
+                    const res = await fetch('/login', {
+
+                        // POST method is used because we are sending data to server.
+                        method: 'POST',
+
+                        // Tell the server that we are sending JSON data.
+                        headers: { 'Content-Type': 'application/json' },
+
+                        // Convert username and password object into JSON string.
+                        // Example: { "username": "admin", "password": "1234" }
+                        body: JSON.stringify({
+
+                            // Read username value from input box.
+                            username: document.getElementById('username').value,
+
+                            // Read password value from input box.
+                            password: document.getElementById('password').value
+                        })
+                    });
+
+                    // If login is failed, show error status and stop here.
+                    // Example status: 401 means wrong username or password.
+                    if (!res.ok) return show('Login failed: ' + res.status);
+
+                    // Convert server response into JavaScript object.
+                    // Server response looks like: { "token": "eyJhbGciOi..." }
+                    const data = await res.json();
+
+                    // Save token in browser localStorage.
+                    // localStorage keeps data even after page refresh.
+                    // Key name is jwtToken, value is the actual token.
+                    localStorage.setItem('jwtToken', data.token);
+
+                    // Decode the middle part of the token.
+                    // JWT token has 3 parts: header.payload.signature
+                    // Payload is the middle part, it contains claims like username.
+                    // atob converts Base64 text into normal text.
+                    // Anyone can decode and read this, so never store password in token.
+                    const payload = JSON.parse(atob(data.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+
+                    // Read middleware trace from response header.
+                    // Server sends middleware steps in X-Middleware-Trace header.
+                    const trace = res.headers.get('X-Middleware-Trace');
+
+                    // Show login success message, full token, decoded payload and middleware trace.
+                    show('Login success. Token saved in localStorage.\n\nToken:\n' + data.token +
+                         '\n\nDecoded payload (anyone can read this):\n' + JSON.stringify(payload, null, 2) +
+                         '\n\nMiddleware trace:\n' + (trace || 'No trace header found'));
+                }
+
+                // This function runs when user clicks any /secret test button.
+                // useToken means: send token or not.
+                // tamper means: change the token on purpose to test signature checking.
+                // tamper default value is false.
+                async function callSecret(useToken, tamper = false) {
+
+                    // Create empty headers object.
+                    // We will add Authorization header in this if needed.
+                    const headers = {};
+
+                    // If useToken is true, we have to send token with request.
+                    if (useToken) {
+
+                        // Read saved token from browser localStorage.
+                        let token = localStorage.getItem('jwtToken');
+
+                        // If token is not found, user has not logged in yet.
+                        // Show message and stop here.
+                        if (!token) return show('No token saved. Login first.');
+
+                        // If tamper is true, change last character of token.
+                        // This makes token invalid.
+                        // Server should reject it because signature will not match.
+                        if (tamper) token = token.slice(0, -1) + (token.endsWith('a') ? 'b' : 'a');
+
+                        // Add token in Authorization header.
+                        // Format is: Authorization: Bearer <token>
+                        // This is the standard way to send JWT token.
+                        headers['Authorization'] = 'Bearer ' + token;
+                    }
+
+                    // Send GET request to /secret endpoint with headers.
+                    const res = await fetch('/secret', { headers });
+
+                    // Read response body as text.
+                    const text = await res.text();
+
+                    // Read middleware trace from response header.
+                    // Server sends middleware steps in X-Middleware-Trace header.
+                    const trace = res.headers.get('X-Middleware-Trace');
+
+                    // Show status code, response and middleware steps in output box.
+                    // 200 means success, token was correct.
+                    // 401 means unauthorized, token was missing or wrong.
+                    show('GET /secret\nStatus: ' + res.status +
+                         '\nResponse: ' + (text || '(empty)') +
+                         '\n\nMiddleware trace:\n' + (trace || 'No trace header found'));
+                }
+
+                // This function runs when user clicks Logout button.
+                function logout() {
+
+                    // Remove token from browser localStorage.
+                    // After this, user is logged out from frontend side.
+                    // Note: token is still valid on server till expiry,
+                    // we are only deleting it from browser.
+                    localStorage.removeItem('jwtToken');
+
+                    // Show logout message in output box.
+                    show('Token removed from localStorage. Now call /secret with token, it will say no token.');
+                }
+    </script>
+
+</body>
+</html>
