@@ -232,7 +232,7 @@ app.MapPost("/login", (LoginRequest request) =>
     {
         // Store username inside the token.
         // Later the API can know which user is calling the API.
-        new Claim(ClaimTypes.Name, request.Username),
+        new Claim("name", request.Username),
 
         // Jti means JWT ID.
         // It gives a unique ID to every token.
