@@ -132,3 +132,8 @@ This is a teaching-focused reference, so a few production concerns are deliberat
 - Refresh token flow with revocation
 - Policy-based authorization
 - Database-backed user store with password hashing
+
+
+<img width="1917" height="1000" alt="image" src="https://github.com/user-attachments/assets/0d7f2676-ec75-49c9-b799-63ba0d3a7070" />
+
+
